@@ -5,9 +5,20 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>rndr-stub</ToolCommandName>
     <PackageOutputPath>./nupkg</PackageOutputPath>
+
+    <PackageId>Rfmk.RenderStub</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Earthmark</Authors>
+
+    <Description>A utility for testing Resonite renderers during development.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/Earthmark/Rfmk.RenderStub</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Earthmark/Rfmk.RenderStub.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
   <ItemGroup>
