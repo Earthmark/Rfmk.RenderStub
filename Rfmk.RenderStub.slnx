@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Rfmk.RenderStub.Tests/Rfmk.RenderStub.Tests.csproj" />
+  <Project Path="Rfmk.RenderStub/Rfmk.RenderStub.csproj" />
+</Solution>
