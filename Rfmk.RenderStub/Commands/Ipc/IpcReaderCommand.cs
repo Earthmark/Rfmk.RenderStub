@@ -1,37 +1,62 @@
-﻿using System.ComponentModel;
+﻿using System.Buffers.Text;
+using System.ComponentModel;
+using System.Text;
 using Cloudtoid.Interprocess;
+using Microsoft.Extensions.Logging;
 using Rfmk.RenderStub.Util;
 using Spectre.Console.Cli;
 
 namespace Rfmk.RenderStub.Commands.Ipc;
 
-public sealed class IpcReaderCommand(IStdIo stdIo) : Command<IpcReaderCommand.Settings>
+[Description("Reads messages from an IPC queue")]
+public sealed partial class IpcReaderCommand(
+    IStdIo stdIo,
+    ILoggerFactory loggerFactory,
+    ILogger<IpcReaderCommand> logger) : AsyncCommand<IpcSettings>
 {
-    public sealed class Settings : CommandSettings
+    protected override async Task<int> ExecuteAsync(CommandContext context, IpcSettings settings,
+        CancellationToken cancellationToken)
     {
-        [CommandArgument(0, "<queueName>")]
-        [Description("The name of the IPC queue to connect to")]
-        public string QueueName { get; set; } = string.Empty;
-        
-        [CommandOption("-l|--length")]
-        [DefaultValue(0x800000)]
-        [Description(
-            "The length of the queue, all messages must be smaller than this length. The default length is 0x800000, the default Resonite queue length.")]
-        public long Length { get; set; } = 0x800000;
-    }
+        LogBindingToQueue(settings.QueueName, settings.Length);
 
-    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
-    {
-        QueueFactory queueFactory = new();
+        var countdown = MaybeCountdown.ZeroAsInactive(settings.MessageLimit);
+
+        QueueFactory queueFactory = new(loggerFactory);
         QueueOptions opts = new(settings.QueueName, settings.Length);
-
         using var subscriber = queueFactory.CreateSubscriber(opts);
-        using var output = stdIo.StdOut();
-        while (!cancellationToken.IsCancellationRequested)
+
+        await using var output = stdIo.StdOut();
+
+        try
         {
-            output.Write(subscriber.Dequeue(cancellationToken).Span);
+            while (countdown.TryTake() && !cancellationToken.IsCancellationRequested)
+            {
+                var msg = subscriber.Dequeue(cancellationToken);
+
+                LogReadingMessage(msg.Length);
+                var message = settings.Kind switch
+                {
+                    IpcMessageKind.Text => Encoding.UTF8.GetString(msg.Span),
+                    IpcMessageKind.Base64 => Base64Url.EncodeToString(msg.Span),
+                    _ => throw new ArgumentOutOfRangeException(nameof(settings))
+                };
+
+                await output.WriteLineAsync(message.AsMemory(), cancellationToken);
+            }
         }
+        catch (OperationCanceledException)
+        {
+        }
+
+        // Cancel is used to mark that we stop reading, we for sure want to still flush.
+        await output.FlushAsync(CancellationToken.None);
 
         return 0;
     }
+
+    [LoggerMessage(LogLevel.Debug, "Reading message of {size} bytes.")]
+    partial void LogReadingMessage(int size);
+
+    [LoggerMessage(LogLevel.Information, "Binding to queue '{queueName}' with length {length} as a reader")]
+    partial void LogBindingToQueue(string queueName, long length);
 }

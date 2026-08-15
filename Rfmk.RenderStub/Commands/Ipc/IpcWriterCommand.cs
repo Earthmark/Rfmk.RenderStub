@@ -1,47 +1,83 @@
-﻿using System.ComponentModel;
+﻿using System.Buffers.Text;
+using System.ComponentModel;
+using System.Text;
 using Cloudtoid.Interprocess;
+using Microsoft.Extensions.Logging;
 using Rfmk.RenderStub.Util;
 using Spectre.Console.Cli;
 
 namespace Rfmk.RenderStub.Commands.Ipc;
 
-public sealed class IpcWriterCommand(IStdIo stdIo) : Command<IpcWriterCommand.Settings>
+[Description("Writes messages to an IPC queue")]
+public sealed partial class IpcWriterCommand(
+    IStdIo stdIo,
+    ILoggerFactory loggerFactory,
+    ILogger<IpcWriterCommand> logger) : AsyncCommand<IpcSettings>
 {
-    public sealed class Settings : CommandSettings
-    {
-        [CommandArgument(0, "<queueName>")]
-        [Description("The name of the IPC queue to connect to")]
-        public string QueueName { get; set; } = string.Empty;
-
-        [CommandOption("-l|--length")]
-        [DefaultValue(0x800000)]
-        [Description(
-            "The length of the queue, all messages must be smaller than this length. The default value is the default Resonite queue length.")]
-        public long Length { get; set; } = 0x800000;
-
-        [CommandOption("-c|--chunk-size")]
-        [DefaultValue(0x4000)]
-        [Description(
-            "The size in bytes of chunks to read or write. This must be smaller than the queue length. Messages may be smaller than this depending on stdin, but they will never be larger.")]
-        public long ChunkSize { get; set; } = 0x4000;
-    }
-
-    protected override int Execute(CommandContext context, Settings settings,
+    protected override async Task<int> ExecuteAsync(CommandContext context, IpcSettings settings,
         CancellationToken cancellationToken)
     {
-        QueueFactory queueFactory = new();
+        LogBindingToQueue(settings.QueueName, settings.Length);
+
+        var countdown = MaybeCountdown.ZeroAsInactive(settings.MessageLimit);
+
+        QueueFactory queueFactory = new(loggerFactory);
         QueueOptions opts = new(settings.QueueName, settings.Length);
-
         using var publisher = queueFactory.CreatePublisher(opts);
-        using var input = stdIo.StdIn();
-        var buffer = new byte[settings.ChunkSize];
 
-        while (!cancellationToken.IsCancellationRequested)
+        using var input = stdIo.StdIn();
+
+        try
         {
-            var len = input.Read(buffer);
-            publisher.TryEnqueue(buffer.AsSpan()[..len]);
+            while (countdown.TryTake() && !cancellationToken.IsCancellationRequested)
+            {
+                var msg = await input.ReadLineAsync(cancellationToken);
+                if (msg == null) break;
+
+                if (settings.Kind == IpcMessageKind.Base64 && !Base64Url.IsValid(msg))
+                {
+                    LogInputStringBase64ParseError(msg);
+                    continue;
+                }
+
+                var binaryMessage = settings.Kind switch
+                {
+                    IpcMessageKind.Text => Encoding.UTF8.GetBytes(msg),
+                    IpcMessageKind.Base64 => Base64Url.DecodeFromChars(msg),
+                    _ => throw new ArgumentOutOfRangeException(nameof(settings))
+                };
+
+                if (binaryMessage.Length > settings.Length - 8)
+                {
+                    LogInputStringTooLongParseError(msg, binaryMessage.Length);
+                    continue;
+                }
+
+                LogSendingMessage(binaryMessage.Length);
+
+                while (!publisher.TryEnqueue(binaryMessage))
+                {
+                    await Task.Delay(1, cancellationToken);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
         }
 
         return 0;
     }
+
+    [LoggerMessage(LogLevel.Warning, "Input string was not base64, message ignored: {msg}")]
+    partial void LogInputStringBase64ParseError(string msg);
+
+    [LoggerMessage(LogLevel.Warning,
+        "Input string encoded size ({encodedSize} bytes) was longer than the channel limit, message ignored: {msg}")]
+    partial void LogInputStringTooLongParseError(string msg, int encodedSize);
+
+    [LoggerMessage(LogLevel.Debug, "Sending message of {size} bytes")]
+    partial void LogSendingMessage(int size);
+
+    [LoggerMessage(LogLevel.Information, "Binding to queue '{queueName}' with length {length} as a writer")]
+    partial void LogBindingToQueue(string queueName, long length);
 }

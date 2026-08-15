@@ -2,12 +2,20 @@
 
 public interface IStdIo
 {
-    Stream StdIn();
-    Stream StdOut();
+    TextReader StdIn();
+    TextWriter StdOut();
 }
 
 public sealed class StdIo : IStdIo
 {
-    public Stream StdIn() => Console.OpenStandardInput();
-    public Stream StdOut() => Console.OpenStandardOutput();
+    public TextReader StdIn()
+    {
+        return Console.In;
+    }
+
+    public TextWriter StdOut()
+    {
+        Console.Out.NewLine = "\n";
+        return Console.Out;
+    }
 }

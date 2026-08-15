@@ -15,6 +15,7 @@
     <Authors>Earthmark</Authors>
 
     <Description>A utility for testing Resonite renderers during development.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/Earthmark/Rfmk.RenderStub</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Earthmark/Rfmk.RenderStub.git</RepositoryUrl>
@@ -25,6 +26,10 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.11" />
     <PackageReference Include="Spectre.Console.Cli" Version="0.55.0" />
     <PackageReference Include="YellowDogMan.Renderite.Shared" Version="1.1.3" />
+  </ItemGroup>
+  
+  <ItemGroup>
+    <None Include="../README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
 </Project>

@@ -2,8 +2,8 @@
 
 namespace Rfmk.RenderStub.Tests.Util;
 
-public class MockStdIn(Stream? input = null, Stream? output = null) : IStdIo
+public class MockStdIo(TextReader? input = null, TextWriter? output = null) : IStdIo
 {
-    public Stream StdIn() => input ?? throw new InvalidOperationException("No input stream provided");
-    public Stream StdOut() => output ?? throw new InvalidOperationException("No output stream provided");
+    public TextReader StdIn() => input ?? throw new InvalidOperationException("No input stream provided");
+    public TextWriter StdOut() => output ?? throw new InvalidOperationException("No output stream provided");
 }
